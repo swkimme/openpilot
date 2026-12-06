@@ -72,11 +72,14 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
 
 
 # [sangw 수정, docs/SANGW_MODS.md §5] 차간 시간을 속도에 따라: 30km/h 이하만 가깝게, 30~50km/h에서 넘어가고 50km/h 이상은 먼 값
-# Relax 1.6 → 2.0초 (원래 1.75 고정), Standard 1.45 → 1.6초 (원래 1.45 고정), Aggressive 1.25 → 1.45초 (원래 1.25 고정)
+# Relax 1.6 → 2.0초 (원래 1.75 고정), Standard 1.45 → 1.6초 (원래 1.45 고정), Aggressive 1.0 → 1.45초 (원래 1.25 고정)
 T_FOLLOW_BP = [30. / 3.6, 50. / 3.6]  # m/s
 RELAXED_T_FOLLOW_V = [1.6, 2.0]
 STANDARD_T_FOLLOW_V = [1.45, 1.6]
-AGGRESSIVE_T_FOLLOW_V = [1.25, 1.45]
+AGGRESSIVE_T_FOLLOW_V = [1.0, 1.45]
+# [sangw 수정, docs/SANGW_MODS.md §5] Aggressive 저속에선 앞차를 1m 더 가깝게 봄(정지 거리 6 → 5m).
+# STOP_DISTANCE는 미리 빌드된 솔버에 박혀 있어 앞차 위치를 밀어서 맞춤
+AGGRESSIVE_CLOSER_V = [1.0, 0.0]  # m, T_FOLLOW_BP 구간
 
 
 def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard, v_ego=None):
@@ -94,6 +97,11 @@ def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard, v_ego=None):
     return float(np.interp(v_ego, T_FOLLOW_BP, AGGRESSIVE_T_FOLLOW_V))
   else:
     raise NotImplementedError("Longitudinal personality not supported")
+
+def get_closer_distance(personality, v_ego):
+  if personality != log.LongitudinalPersonality.aggressive:
+    return 0.0
+  return float(np.interp(v_ego, T_FOLLOW_BP, AGGRESSIVE_CLOSER_V))
 
 def get_stopped_equivalence_factor(v_lead):
   return (v_lead**2) / (2 * COMFORT_BRAKE)
@@ -343,6 +351,10 @@ class LongitudinalMpc:
     # and then treat that as a stopped car/obstacle at this new distance.
     lead_0_obstacle = lead_xv_0[:,0] + get_stopped_equivalence_factor(lead_xv_0[:,1])
     lead_1_obstacle = lead_xv_1[:,0] + get_stopped_equivalence_factor(lead_xv_1[:,1])
+
+    closer = get_closer_distance(personality, v_ego)  # [sangw 수정]
+    lead_0_obstacle += closer
+    lead_1_obstacle += closer
 
     # Fake an obstacle for cruise, this ensures smooth acceleration to set speed
     # when the leads are no factor.
