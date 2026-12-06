@@ -37,7 +37,7 @@ class DRIVER_MONITOR_SETTINGS:
     self._TIMEOUT_RECOVERY_FACTOR_MAX = 5.
     self._TIMEOUT_RECOVERY_FACTOR_MIN = 1.25
     # [sangw 수정, docs/SANGW_MODS.md §2] 앞을 이만큼 계속 보면 게이지를 바로 꽉 채움(초)
-    self._ATTENTIVE_FULL_RESET_TIME = 4.
+    self._ATTENTIVE_FULL_RESET_TIME = 1.5
 
     self._MAX_TERMINAL_ALERTS = 3  # not allowed to engage after 3 terminal alerts
     self._MAX_TERMINAL_DURATION = int(30 / DT_DMON)  # not allowed to engage after 30s of terminal alerts
@@ -328,7 +328,7 @@ class DriverMonitoring:
     self.attentive_time = self.attentive_time + DT_DMON if attentive else 0.  # [sangw 수정] 한 번 딴 데 보면 처음부터
 
     if self.awareness > 0 and (attentive or standstill_exemption):
-      # [sangw 수정] 앞을 계속 4초 보면 바로 회복 (3단계 뒤에는 awareness<=0이라 해당 없음)
+      # [sangw 수정] 앞을 계속 1.5초 보면 바로 회복 (3단계 뒤에는 awareness<=0이라 해당 없음)
       if self.driver_interacting or self.attentive_time >= self.settings._ATTENTIVE_FULL_RESET_TIME:
         self._reset_awareness()
         return
