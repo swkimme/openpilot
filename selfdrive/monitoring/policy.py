@@ -46,8 +46,9 @@ class DRIVER_MONITOR_SETTINGS:
     self._EYE_THRESHOLD = 0.65
     self._SG_THRESHOLD = 0.9
     self._BLINK_THRESHOLD = 0.865
-    # [sangw 수정, docs/SANGW_MODS.md] 폰 들고 있는 감지가 너무 민감해서 기준을 0.5 → 0.8로 올림 (높을수록 덜 민감)
-    self._PHONE_THRESH = 0.8
+    # [sangw 수정, docs/SANGW_MODS.md] 폰 들고 있는 감지가 너무 민감해서 기준을 0.5 → 0.8 → 1.1(확률은 최대 1이라 사실상 끔).
+    # 앞을 보면서 폰만 들고 있어도 울려서 끔. 폰을 보려고 고개를 숙이면 pose·eye 감지가 따로 잡음. 되살리려면 0.8로.
+    self._PHONE_THRESH = 1.1
     # [sangw 수정, docs/SANGW_MODS.md] 고개 각도 기준을 약 15% 넓힘, slack도 같은 비율 (원래 pitch 0.3133/0.3237, yaw 0.4020/0.5042)
     self._POSE_PITCH_THRESHOLD = 0.36
     self._POSE_PITCH_THRESHOLD_SLACK = 0.372
