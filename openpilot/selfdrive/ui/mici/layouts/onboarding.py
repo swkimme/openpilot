@@ -388,6 +388,15 @@ class OnboardingWindow(Widget):
   def __init__(self, completed_callback: Callable[[], None]):
     super().__init__()
     self._completed_callback = completed_callback
+    # [sangw 수정, docs/SANGW_MODS.md §6] 약관 동의 자동 처리 + sunnylink는 사용 안 함(거절)으로 고정. 튜토리얼은 그대로 보여 줌
+    ui_state.params.put("HasAcceptedTerms", terms_version, block=True)
+    ui_state.params.put("HasAcceptedTermsSP", terms_version_sp, block=True)
+    # block=True: 바로 아래에서 다시 읽으므로 비동기로 쓰면 sunnylink 동의 팝업이 뜸
+    ui_state.params.put_bool("SunnylinkEnabled", False, block=True)
+    ui_state.params.put("CompletedSunnylinkConsentVersion", sunnylink_consent_declined, block=True)
+    # 단위 기본값 km/h: 아직 안 정했을 때만 (설정에서 바꾼 값은 그대로)
+    if ui_state.params.get("IsMetric") is None:
+      ui_state.params.put_bool("IsMetric", True)
     self._accepted_terms: bool = (ui_state.params.get("HasAcceptedTerms") == terms_version and
                                   ui_state.params.get("HasAcceptedTermsSP") == terms_version_sp)
     self._training_done: bool = (ui_state.params.get("CompletedTrainingVersion") == training_version and

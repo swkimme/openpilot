@@ -137,7 +137,8 @@ class CruiseLayout(Widget):
           self.icbm_toggle.show_description(True)
 
       if has_long or has_icbm:
-        self.custom_acc_toggle.action_item.set_enabled(((has_long and not ui_state.CP.pcmCruise) or has_icbm) and ui_state.is_offroad())
+        # [sangw 수정, docs/SANGW_MODS.md §7] 주행 중에도 바꿀 수 있게 (원래 시동 꺼짐에서만)
+        self.custom_acc_toggle.action_item.set_enabled((has_long and not ui_state.CP.pcmCruise) or has_icbm)
         self.scc_v_toggle.action_item.set_enabled(True)
         self.scc_m_toggle.action_item.set_enabled(True)
       else:

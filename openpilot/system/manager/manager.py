@@ -23,6 +23,59 @@ from openpilot.common.hardware.hw import Paths
 from openpilot.sunnypilot.system.params_migration import run_migration
 
 
+# [sangw 수정, docs/SANGW_MODS.md §7] 기본값 바꾸기. params_keys.h 기본값은 미리 빌드된 라이브러리(prebuilt)에선 안 먹고
+# 아래 루프가 옛 기본값을 먼저 써 버리므로, 파이썬에서 한 번 덮어쓴다. 값을 바꾸거나 키를 늘리면 VERSION을 올릴 것.
+SANGW_DEFAULTS_VERSION = "8"  # 8 = openpilot 1.0 브랜치
+SANGW_DEFAULTS: dict[str, bool | int] = {
+  "AlphaLongitudinalEnabled": True,
+  "AutoLaneChangeTimer": 2,  # 0.5초 (nudge 0 · nudgeless 1 · 0.5초 2 · 1초 3)
+  "AutoLaneChangeBsmDelay": True,
+  "NeuralNetworkLateralControl": False,  # 2026-10-18 저속에서 핸들을 좌우로 흔들어 끔
+  "QuietMode": True,
+  "MaxTimeOffroad": 180,
+  "SmartCruiseControlVision": True,
+  "HyundaiLongitudinalTuning": 1,
+  "LaneTurnDesire": True,
+  "IsMetric": True,  # Toggles에서 숨김 — km/h 고정
+  # 속도 버튼: 짧게 5, 길게 1 (기존 Custom ACC 설정 사용)
+  "CustomAccIncrementsEnabled": True,
+  "CustomAccShortPressIncrement": 5,
+  "CustomAccLongPressIncrement": 1,
+  "LongitudinalPersonality": 2,  # relaxed (aggressive 0 · standard 1 · relaxed 2)
+  # 화면에서 숨긴 토글(toggles.py) — 꺼짐 고정
+  "AlwaysOnDM": False,
+  "DisengageOnAccelerator": False,
+  "RecordFront": False,
+  "RecordAudio": False,
+  # Visuals에서 숨김 — 꺼짐 고정 (속도계는 보임)
+  "RainbowMode": False,
+  "ShowTurnSignals": False,
+  "RocketFuel": False,
+  "HideVEgoUI": False,
+}
+
+
+def apply_sangw_defaults(params: Params) -> None:
+  # 버전마다 한 번만 씀 → 그 뒤 설정 화면에서 바꾼 값은 유지.
+  # 차를 한 번 인식한 뒤(CarParamsPersistent)에만 씀: 차 정보가 없으면 UI가 종방향·NNLC 등을 지워 버림
+  if params.get("CarParamsPersistent") is None:
+    return
+  marker = os.path.join(Paths.comma_home() if PC else "/data", "sangw_defaults_version")
+  try:
+    with open(marker) as f:
+      if f.read().strip() == SANGW_DEFAULTS_VERSION:
+        return
+  except FileNotFoundError:
+    pass
+  for k, v in SANGW_DEFAULTS.items():
+    try:
+      params.put(k, v, block=True)
+    except Exception:
+      cloudlog.exception(f"sangw default failed: {k}")
+  with open(marker, "w") as f:
+    f.write(SANGW_DEFAULTS_VERSION)
+
+
 def manager_init() -> None:
   save_bootlog()
 
@@ -51,6 +104,12 @@ def manager_init() -> None:
 
   if not PC:
     run_migration(params)
+
+  try:
+    apply_sangw_defaults(params)  # [sangw 수정, docs/SANGW_MODS.md §7]
+  except Exception:
+    cloudlog.exception("sangw defaults failed")
+
   if params.get_bool("AlwaysOnDMLock"):
     params.put_bool("AlwaysOnDM", True, block=True)
 

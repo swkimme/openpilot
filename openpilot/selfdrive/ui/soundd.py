@@ -61,6 +61,15 @@ sound_list: dict[int, tuple[str, int | None, float]] = {
   **sound_list_sp,
 }
 
+# [sangw 수정, docs/SANGW_MODS.md §3] 운전자 감시 경고음만 작게 (1·2단계 0.5배, 3단계 0.7배, 졸음 0.5배). 충돌 경고 등은 그대로.
+DM_VOLUME_SCALE = {
+  AudibleAlert.preAlert: 0.5,
+  AudibleAlert.promptDistracted: 0.5,
+  AudibleAlert.warningImmediateUser: 0.7,
+}
+# 졸음 경고는 일반 prompt 소리를 같이 써서 alertType으로 구분
+SLEEP_VOLUME_SCALE = 0.5
+
 # sunnypilot: immediate warnings ramp up in volume, without upstream's switch to a max sound
 RAMP_ALERTS = (AudibleAlert.warningImmediateSystem, AudibleAlert.warningImmediateUser)
 
@@ -84,6 +93,7 @@ class Soundd(QuietMode):
     self.current_alert = AudibleAlert.none
     self.current_volume = MIN_VOLUME
     self.current_sound_frame = 0
+    self.sleep_alert = False  # [sangw 수정]
 
     self.ramp_start_volume = MIN_VOLUME
     self.ramp_start_time = 0.
@@ -112,7 +122,8 @@ class Soundd(QuietMode):
 
     ret = np.zeros(frames, dtype=np.float32)
 
-    if self.should_play_sound(self.current_alert):
+    # [sangw 수정] 졸음 경고는 조용 모드에서도 소리 냄
+    if self.should_play_sound(self.current_alert) or (self.current_alert == AudibleAlert.prompt and self.sleep_alert):
       num_loops = sound_list[self.current_alert][1]
       sound_data = self.loaded_sounds[self.current_alert]
       written_frames = 0
@@ -133,7 +144,10 @@ class Soundd(QuietMode):
           self.pending_stop = False
           break
 
-    return ret * self.current_volume
+    scale = DM_VOLUME_SCALE.get(self.current_alert, 1.0)  # [sangw 수정]
+    if self.current_alert == AudibleAlert.prompt and self.sleep_alert:
+      scale = SLEEP_VOLUME_SCALE
+    return ret * self.current_volume * scale
 
   def callback(self, data_out: np.ndarray, frames: int, time, status) -> None:
     if status:
@@ -161,6 +175,8 @@ class Soundd(QuietMode):
   def get_audible_alert(self, sm):
     if sm.updated['selfdriveState']:
       new_alert = sm['selfdriveState'].alertSound.raw
+      if new_alert != AudibleAlert.none:  # [sangw 수정] 소리가 끝나기 전에 음량이 바뀌지 않게
+        self.sleep_alert = sm['selfdriveState'].alertType.startswith("sleepWarning/")
       self.update_alert(new_alert)
     elif check_selfdrive_timeout_alert(sm):
       self.update_alert(AudibleAlert.warningImmediateSystem)

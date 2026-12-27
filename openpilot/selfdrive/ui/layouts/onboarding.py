@@ -8,7 +8,7 @@ from openpilot.system.ui.widgets.button import Button, ButtonStyle
 from openpilot.system.ui.widgets.label import Label
 from openpilot.selfdrive.ui.layouts.training_guide import TrainingGuide
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.common.version import terms_version, training_version, terms_version_sp, training_version_sp
+from openpilot.common.version import terms_version, training_version, terms_version_sp, training_version_sp, sunnylink_consent_declined
 
 from openpilot.selfdrive.ui.sunnypilot.layouts.onboarding import SunnylinkOnboarding
 if gui_app.sunnypilot_ui():
@@ -91,6 +91,15 @@ class DeclinePage(Widget):
 class OnboardingWindow(Widget):
   def __init__(self):
     super().__init__()
+    # [sangw 수정, docs/SANGW_MODS.md §6] 약관 동의 자동 처리 + sunnylink는 사용 안 함(거절)으로 고정. 튜토리얼은 그대로 보여 줌
+    ui_state.params.put("HasAcceptedTerms", terms_version, block=True)
+    ui_state.params.put("HasAcceptedTermsSP", terms_version_sp, block=True)
+    # block=True: 바로 아래에서 다시 읽으므로 비동기로 쓰면 sunnylink 동의 팝업이 뜸
+    ui_state.params.put_bool("SunnylinkEnabled", False, block=True)
+    ui_state.params.put("CompletedSunnylinkConsentVersion", sunnylink_consent_declined, block=True)
+    # 단위 기본값 km/h: 아직 안 정했을 때만 (설정에서 바꾼 값은 그대로)
+    if ui_state.params.get("IsMetric") is None:
+      ui_state.params.put_bool("IsMetric", True)
     self._accepted_terms: bool = ui_state.params.get("HasAcceptedTerms") == terms_version
     self._training_done: bool = ui_state.params.get("CompletedTrainingVersion") == training_version
 

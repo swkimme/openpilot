@@ -73,13 +73,32 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 
-def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
-  if personality in (log.LongitudinalPersonality.relaxed, log.LongitudinalPersonality.standard):
-    return 1.45
+# [sangw 수정, docs/SANGW_MODS.md §5] 차간 시간을 속도에 따라: 30km/h 이하만 가깝게, 30~50km/h에서 넘어가고 50km/h 이상은 먼 값
+# Relax 1.6 → 2.0초, Standard 1.45 → 1.6초, Aggressive 1.0 → 1.45초 (순정 1.45 · 1.45 · 1.25 고정)
+T_FOLLOW_BP = [30. / 3.6, 50. / 3.6]  # m/s
+RELAXED_T_FOLLOW_V = [1.6, 2.0]
+STANDARD_T_FOLLOW_V = [1.45, 1.6]
+AGGRESSIVE_T_FOLLOW_V = [1.0, 1.45]
+# Aggressive 저속에선 앞차를 1m 더 가깝게 봄(정지 거리 6 → 5m). STOP_DISTANCE는 미리 빌드된 솔버에 박혀 있어 앞차 위치를 밀어서 맞춤
+AGGRESSIVE_CLOSER_V = [1.0, 0.0]  # m, T_FOLLOW_BP 구간
+
+
+def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard, v_ego=0.0):
+  if personality==log.LongitudinalPersonality.relaxed:
+    v = RELAXED_T_FOLLOW_V
+  elif personality==log.LongitudinalPersonality.standard:
+    v = STANDARD_T_FOLLOW_V
   elif personality==log.LongitudinalPersonality.aggressive:
-    return 1.25
+    v = AGGRESSIVE_T_FOLLOW_V
   else:
     raise NotImplementedError("Longitudinal personality not supported")
+  return float(np.interp(v_ego, T_FOLLOW_BP, v))
+
+
+def get_closer_distance(personality, v_ego):
+  if personality != log.LongitudinalPersonality.aggressive:
+    return 0.0
+  return float(np.interp(v_ego, T_FOLLOW_BP, AGGRESSIVE_CLOSER_V))
 
 def get_stopped_equivalence_factor(v_lead, brake=COMFORT_BRAKE):
   return (v_lead**2) / (2 * brake)
@@ -331,7 +350,8 @@ class LongitudinalMpc:
     return radar_xv
 
   def update(self, modelV2, radarstate, personality=log.LongitudinalPersonality.standard):
-    t_follow = get_T_FOLLOW(personality)
+    v_ego = self.x0[1]
+    t_follow = get_T_FOLLOW(personality, v_ego)  # [sangw 수정] 속도별 차간 시간
 
     lead_xv_0 = self.process_lead(modelV2.leadsV3[0] if modelV2 is not None else None, radarstate.leadOne)
     lead_xv_1 = self.process_lead(modelV2.leadsV3[1] if modelV2 is not None else None, radarstate.leadTwo)
@@ -341,6 +361,10 @@ class LongitudinalMpc:
     # and then treat that as a stopped car/obstacle at this new distance.
     lead_0_obstacle = lead_xv_0[:,0] + get_stopped_equivalence_factor(lead_xv_0[:,1])
     lead_1_obstacle = lead_xv_1[:,0] + get_stopped_equivalence_factor(lead_xv_1[:,1])
+
+    closer = get_closer_distance(personality, v_ego)  # [sangw 수정]
+    lead_0_obstacle += closer
+    lead_1_obstacle += closer
 
     x_obstacles = np.column_stack([lead_0_obstacle, lead_1_obstacle])
     self.source = MPC_SOURCES[np.argmin(x_obstacles[0])]

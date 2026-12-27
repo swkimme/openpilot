@@ -31,9 +31,9 @@ class DRIVER_MONITOR_SETTINGS:
     self._WHEELTOUCH_POLICY_ALERT_1_TIMEOUT = 5.
     self._WHEELTOUCH_POLICY_ALERT_2_TIMEOUT = 15.
     self._WHEELTOUCH_POLICY_ALERT_3_TIMEOUT = 25.
-    self._VISION_POLICY_ALERT_1_TIMEOUT = 5.
-    self._VISION_POLICY_ALERT_2_TIMEOUT = 8.
-    self._VISION_POLICY_ALERT_3_TIMEOUT = 13.
+    self._VISION_POLICY_ALERT_1_TIMEOUT = 10.  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 5.
+    self._VISION_POLICY_ALERT_2_TIMEOUT = 20.  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 8.
+    self._VISION_POLICY_ALERT_3_TIMEOUT = 30.  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 13.
 
     # no response = alert_3 sustained for certain amount of time
     self._NO_RESPONSE_TIMEOUT = 5.
@@ -47,18 +47,20 @@ class DRIVER_MONITOR_SETTINGS:
 
     self._TIMEOUT_RECOVERY_FACTOR_MAX = 5.
     self._TIMEOUT_RECOVERY_FACTOR_MIN = 1.25
+    # [sangw 수정, docs/SANGW_MODS.md §2] 앞을 이만큼 계속 보면 게이지를 바로 꽉 채움(초)
+    self._ATTENTIVE_FULL_RESET_TIME = 1.5
 
     self._FACE_THRESHOLD = 0.7
     self._EYE_THRESHOLD = 0.65
     self._SG_THRESHOLD = 0.9
     self._BLINK_THRESHOLD = 0.865
-    self._PHONE_THRESH = 0.5
+    self._PHONE_THRESH = 1.1  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 0.5
     self._SLEEP_THRESH = 0.5
-    self._POSE_PITCH_THRESHOLD = 0.3133
-    self._POSE_PITCH_THRESHOLD_SLACK = 0.3237
+    self._POSE_PITCH_THRESHOLD = 0.36  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 0.3133
+    self._POSE_PITCH_THRESHOLD_SLACK = 0.372  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 0.3237
     self._POSE_PITCH_THRESHOLD_STRICT = self._POSE_PITCH_THRESHOLD
-    self._POSE_YAW_THRESHOLD = 0.4020
-    self._POSE_YAW_THRESHOLD_SLACK = 0.5042
+    self._POSE_YAW_THRESHOLD = 0.462  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 0.4020
+    self._POSE_YAW_THRESHOLD_SLACK = 0.58  # [sangw 수정, docs/SANGW_MODS.md §2] 순정 0.5042
     self._POSE_YAW_THRESHOLD_STRICT = self._POSE_YAW_THRESHOLD
     self._POSE_YAW_MIN_STEER_DEG = 30
     self._POSE_YAW_STEER_FACTOR = 0.15
@@ -201,6 +203,7 @@ class DriverMonitoring:
     self.step_change = 0.
     self.active_policy = MonitoringPolicy.vision
     self.driver_interacting = False
+    self.attentive_time = 0.  # [sangw 수정]
     self.op_engaged_prev = False
     self.is_model_uncertain = False
     self.hi_stds = 0
@@ -395,6 +398,7 @@ class DriverMonitoring:
        (always_on_valid and not op_engaged and self.awareness <= 0):
       # always reset on disengage with normal mode; disengage resets only on red if always on
       self._reset_awareness()
+      self.attentive_time = 0.  # [sangw 수정]
       return
 
     awareness_prev = self.awareness
@@ -403,9 +407,12 @@ class DriverMonitoring:
     lowspeed_exemption = lowspeed and _reaching_alert_1
     always_on_exemption = always_on_valid and not op_engaged and _reaching_alert_3
 
-    if self.awareness > 0 and \
-       ((self.driver_distraction_filter.x < 0.37 and self.face_detected and self.pose.low_std) or lowspeed_exemption):
-      if self.driver_interacting:
+    attentive = self.driver_distraction_filter.x < 0.37 and self.face_detected and self.pose.low_std
+    self.attentive_time = self.attentive_time + DT_DMON if attentive else 0.  # [sangw 수정] 한 번 딴 데 보면 처음부터
+
+    if self.awareness > 0 and (attentive or lowspeed_exemption):
+      # [sangw 수정] 앞을 계속 1.5초 보면 바로 회복 (3단계 뒤에는 awareness<=0이라 해당 없음)
+      if self.driver_interacting or self.attentive_time >= self.settings._ATTENTIVE_FULL_RESET_TIME:
         self._reset_awareness()
         return
       # only restore awareness when paying attention and alert is not red
