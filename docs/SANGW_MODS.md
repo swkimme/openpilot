@@ -46,7 +46,9 @@
 
 ## 9. 저장소·설치
 - 작업 브랜치 `ioniq5-mod-1.0` (원격 `fork` = `swkimme/sunnypilot` + `swkimme/openpilot` 두 곳 push). `origin`은 공식 저장소.
-- 기기는 `swkimme/openpilot`만 봄. 설치 주소: `installer.comma.ai/swkimme/ioniq5-mod-1.0` (푸시한 뒤에야 됨).
+- 기기는 `swkimme/openpilot`만 봄. 2026-12-28 푸시 완료, **기기 설치는 아직**.
+- 설치: 설정 → 소프트웨어 → 제거(Uninstall) → 재부팅 후 "Custom Software"에 `installer.comma.ai/swkimme/ioniq5-mod-1.0`.
+- 설치 직후 첫 부팅은 설정이 순정이어도 정상 — 우리 기본값(§7)은 차를 인식한 다음 부팅부터, openpilot 가감속은 그다음 차 연결 때 켜짐.
 - 1.0은 새 AGNOS가 같이 깔려 첫 설치가 오래 걸림 — 전원·와이파이 유지.
 - 되돌리기: 설치 주소를 `installer.comma.ai/swkimme/ioniq5-mod`(옛 브랜치)로 다시 설치.
 - release 브랜치라 다시 빌드하지 않음 → C++ 수정(`params_keys.h`)은 안 먹고 파이썬만 적용.
